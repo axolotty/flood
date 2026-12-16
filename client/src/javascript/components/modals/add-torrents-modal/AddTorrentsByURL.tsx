@@ -1,4 +1,5 @@
 import {FC, useRef, useState} from 'react';
+import {observer} from 'mobx-react-lite';
 import {useLingui} from '@lingui/react';
 
 import {css} from '@client/styled-system/css';
@@ -10,6 +11,7 @@ import TorrentActions from '@client/actions/TorrentActions';
 import UIStore from '@client/stores/UIStore';
 
 import AddTorrentsActions from './AddTorrentsActions';
+import CategorySelect from '../../general/form-elements/CategorySelect';
 import FilesystemBrowserTextbox from '../../general/form-elements/FilesystemBrowserTextbox';
 import TagSelect from '../../general/form-elements/TagSelect';
 import TextboxRepeater, {getTextArray} from '../../general/form-elements/TextboxRepeater';
@@ -25,14 +27,16 @@ type AddTorrentsByURLFormData = {
   isSequential: boolean;
   start: boolean;
   tags: string;
+  category: string;
 };
 
-const AddTorrentsByURL: FC = () => {
+const AddTorrentsByURL: FC = observer(() => {
   const formRef = useRef<FormHandle>(null);
   const textboxRef = useRef<HTMLInputElement>(null);
   const [isAddingTorrents, setIsAddingTorrents] = useState<boolean>(false);
 
   const {i18n} = useLingui();
+  const capabilities = SettingStore.clientCapabilities;
 
   return (
     <Form className="inverse" ref={formRef}>
@@ -41,7 +45,7 @@ const AddTorrentsByURL: FC = () => {
         label={
           <div>
             {i18n._('torrents.add.torrents.label')}
-            {typeof navigator.registerProtocolHandler === 'function' && (
+            {capabilities?.add.magnet && typeof navigator.registerProtocolHandler === 'function' && (
               <button
                 className={css({
                   float: 'right',
@@ -92,14 +96,19 @@ const AddTorrentsByURL: FC = () => {
           }}
         />
       </FormRow>
+      {capabilities?.categories && (
+        <FormRow>
+          <CategorySelect id="category" label={i18n._('torrents.add.category')} />
+        </FormRow>
+      )}
       <FilesystemBrowserTextbox
         id="destination"
         label={i18n._('torrents.add.destination.label')}
         ref={textboxRef}
         selectable="directories"
-        showBasePathToggle
+        showBasePathToggle={capabilities?.add.basePath}
         showCompletedToggle
-        showSequentialToggle
+        showSequentialToggle={capabilities?.sequential}
       />
       <AddTorrentsActions
         onAddTorrentsClick={() => {
@@ -128,6 +137,7 @@ const AddTorrentsByURL: FC = () => {
             : undefined;
 
           const tags = formData.tags != null ? formData.tags.split(',').filter((tag) => tag.length > 0) : undefined;
+          const category = formData.category ?? '';
 
           TorrentActions.addTorrentsByUrls({
             urls: urls,
@@ -138,6 +148,7 @@ const AddTorrentsByURL: FC = () => {
             isSequential: formData.isSequential,
             start: formData.start,
             tags,
+            category,
           }).then(() => {
             UIStore.setActiveModal(null);
           });
@@ -153,6 +164,6 @@ const AddTorrentsByURL: FC = () => {
       />
     </Form>
   );
-};
+});
 
 export default AddTorrentsByURL;

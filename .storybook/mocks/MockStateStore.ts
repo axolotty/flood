@@ -3,6 +3,7 @@
  * This provides a single source of truth for all mock data
  */
 
+import type {ClientCapabilities} from '@shared/schema/ClientCapabilities';
 import type {ClientSettings} from '@shared/types/ClientSettings';
 import type {Feed, Item, Rule} from '@shared/types/Feed';
 import type {FloodSettings} from '@shared/types/FloodSettings';
@@ -12,6 +13,8 @@ import type {TorrentProperties} from '@shared/types/Torrent';
 import type {TransferHistory, TransferSummary} from '@shared/types/TransferData';
 
 import {
+  MOCK_CLIENT_CAPABILITIES,
+  MOCK_CLIENT_CATEGORIES,
   MOCK_CLIENT_SETTINGS,
   MOCK_FEED_ITEMS,
   MOCK_FEED_RULES,
@@ -26,6 +29,8 @@ import {
 interface MockState {
   torrents: Record<string, TorrentProperties>;
   settings: FloodSettings;
+  clientCapabilities: ClientCapabilities;
+  clientCategories: Array<string>;
   clientSettings: ClientSettings;
   speedLimits: {download: number; upload: number};
   notifications: Notification[];
@@ -45,6 +50,9 @@ interface DirectoryStats {
   torrents: Set<string>; // Track unique torrents to avoid double counting
 }
 
+const keyTorrentsByHash = (torrents: typeof MOCK_TORRENT_STATES): Record<string, TorrentProperties> =>
+  Object.fromEntries(Object.values(torrents).map((torrent) => [torrent.hash, torrent]));
+
 class MockStateStore {
   private state: MockState;
   private taxonomyCache: Taxonomy | null = null;
@@ -53,8 +61,10 @@ class MockStateStore {
   constructor() {
     // Initialize with default state
     this.state = {
-      torrents: {...MOCK_TORRENT_STATES},
+      torrents: keyTorrentsByHash(MOCK_TORRENT_STATES),
       settings: {...MOCK_FLOOD_SETTINGS},
+      clientCapabilities: {...MOCK_CLIENT_CAPABILITIES},
+      clientCategories: [...MOCK_CLIENT_CATEGORIES],
       clientSettings: {...MOCK_CLIENT_SETTINGS},
       speedLimits: {...MOCK_SPEED_LIMITS},
       notifications: [...MOCK_NOTIFICATIONS],
@@ -81,7 +91,7 @@ class MockStateStore {
         upTotal: 52428800, // 50 MB
       },
       // Taxonomy is computed dynamically
-      taxonomy: this.computeTaxonomy({...MOCK_TORRENT_STATES}),
+      taxonomy: this.computeTaxonomy(keyTorrentsByHash(MOCK_TORRENT_STATES)),
       feeds: [...MOCK_FEEDS],
       feedRules: [...MOCK_FEED_RULES],
       feedItems: [...MOCK_FEED_ITEMS],
@@ -112,6 +122,10 @@ class MockStateStore {
       tagSizes: {},
       trackerCounts: {},
       trackerSizes: {},
+      categoryCounts: {},
+      categorySizes: {},
+      uncategorizedCount: 0,
+      uncategorizedSize: 0,
     };
 
     // Build location tree with proper parent counting
@@ -224,6 +238,8 @@ class MockStateStore {
     // Set "All" counts for each filter type
     taxonomy.statusCounts[''] = totalCount;
     taxonomy.statusSizes[''] = totalSize;
+    taxonomy.categoryCounts[''] = totalCount;
+    taxonomy.categorySizes[''] = totalSize;
     taxonomy.tagCounts[''] = totalCount;
     // NOTE: "All" tag filter should NOT have size (per real app behavior)
     // taxonomy.tagSizes[''] is intentionally not set
@@ -257,6 +273,19 @@ class MockStateStore {
         taxonomy.statusCounts[status] = (taxonomy.statusCounts[status] || 0) + 1;
         taxonomy.statusSizes[status] = (taxonomy.statusSizes[status] || 0) + torrent.sizeBytes;
       });
+
+      // Category counts and sizes with ancestor roll-up
+      if (torrent.category === '') {
+        taxonomy.uncategorizedCount += 1;
+        taxonomy.uncategorizedSize += torrent.sizeBytes;
+      } else {
+        const parts = torrent.category.split('/');
+        for (let i = 1; i <= parts.length; i += 1) {
+          const ancestor = parts.slice(0, i).join('/');
+          taxonomy.categoryCounts[ancestor] = (taxonomy.categoryCounts[ancestor] || 0) + 1;
+          taxonomy.categorySizes[ancestor] = (taxonomy.categorySizes[ancestor] || 0) + torrent.sizeBytes;
+        }
+      }
 
       // Tracker counts and sizes
       if (torrent.trackerURIs && torrent.trackerURIs.length > 0) {
@@ -325,10 +354,12 @@ class MockStateStore {
     this.taxonomyCache = null;
     this.lastTorrentHash = null;
 
-    const defaultTorrents = {...MOCK_TORRENT_STATES};
+    const defaultTorrents = keyTorrentsByHash(MOCK_TORRENT_STATES);
     this.state = {
       torrents: defaultTorrents,
       settings: {...MOCK_FLOOD_SETTINGS},
+      clientCapabilities: {...MOCK_CLIENT_CAPABILITIES},
+      clientCategories: [...MOCK_CLIENT_CATEGORIES],
       clientSettings: {...MOCK_CLIENT_SETTINGS},
       speedLimits: {...MOCK_SPEED_LIMITS},
       notifications: [],

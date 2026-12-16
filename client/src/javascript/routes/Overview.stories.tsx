@@ -37,7 +37,6 @@ const meta: Meta<typeof Overview> = {
       control: 'radio',
       options: ['expanded', 'condensed'],
       description: 'Toggle between expanded and condensed view',
-      defaultValue: 'expanded',
     },
   },
 };
@@ -98,6 +97,7 @@ const createTorrent = (hash: string, overrides: Partial<TorrentProperties>): Tor
     name: 'Torrent ' + hash,
     status: ['stopped'],
     bytesDone: 0,
+    category: '',
     comment: '',
     dateActive: 0,
     dateAdded: Date.now(),

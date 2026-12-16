@@ -70,6 +70,23 @@ export default async (req: FastifyRequest, reply: FastifyReply) => {
     () => undefined,
   );
 
+  // Client capabilities, cached on the gateway until the connection is re-established,
+  // together with the complete category list fetched once per connection.
+  const [clientCapabilities, clientCategories] = await Promise.all([
+    serviceInstances.clientGatewayService.getCapabilities().catch((error): null => {
+      console.error(error);
+      return null;
+    }),
+    serviceInstances.clientGatewayService.getCategories().catch((error): Array<string> => {
+      console.error(error);
+      return [];
+    }),
+  ]);
+  serverEvent.emit(Date.now(), 'CLIENT_CAPABILITIES_UPDATE', {
+    capabilities: clientCapabilities,
+    categories: clientCategories,
+  });
+
   // Disk usage
   const disks = DiskUsage.getDiskUsage();
   serverEvent.emit(disks.id, 'DISK_USAGE_CHANGE', disks.disks);

@@ -1,4 +1,5 @@
 import {FC, useRef, useState} from 'react';
+import {observer} from 'mobx-react-lite';
 import {useLingui} from '@lingui/react';
 
 import {Form, FormHandle, FormRow} from '@client/ui';
@@ -8,6 +9,7 @@ import TorrentActions from '@client/actions/TorrentActions';
 import UIStore from '@client/stores/UIStore';
 
 import AddTorrentsActions from './AddTorrentsActions';
+import CategorySelect from '../../general/form-elements/CategorySelect';
 import FileDropzone from '../../general/form-elements/FileDropzone';
 import FilesystemBrowserTextbox from '../../general/form-elements/FilesystemBrowserTextbox';
 import TagSelect from '../../general/form-elements/TagSelect';
@@ -18,16 +20,18 @@ interface AddTorrentsByFileFormData {
   destination: string;
   start: boolean;
   tags: string;
+  category: string;
   isBasePath: boolean;
   isCompleted: boolean;
   isSequential: boolean;
 }
 
-const AddTorrentsByFile: FC = () => {
+const AddTorrentsByFile: FC = observer(() => {
   const filesRef = useRef<ProcessedFiles>([]);
   const formRef = useRef<FormHandle>(null);
   const textboxRef = useRef<HTMLInputElement>(null);
   const [isAddingTorrents, setIsAddingTorrents] = useState<boolean>(false);
+  const capabilities = SettingStore.clientCapabilities;
 
   const {i18n} = useLingui();
 
@@ -61,14 +65,19 @@ const AddTorrentsByFile: FC = () => {
           }}
         />
       </FormRow>
+      {capabilities?.categories && (
+        <FormRow>
+          <CategorySelect id="category" label={i18n._('torrents.add.category')} />
+        </FormRow>
+      )}
       <FilesystemBrowserTextbox
         id="destination"
         label={i18n._('torrents.add.destination.label')}
         ref={textboxRef}
         selectable="directories"
-        showBasePathToggle
+        showBasePathToggle={capabilities?.add.basePath}
         showCompletedToggle
-        showSequentialToggle
+        showSequentialToggle={capabilities?.sequential}
       />
       <AddTorrentsActions
         onAddTorrentsClick={() => {
@@ -79,7 +88,7 @@ const AddTorrentsByFile: FC = () => {
           const formData = formRef.current?.getFormData();
           setIsAddingTorrents(true);
 
-          const {destination, start, tags, isBasePath, isCompleted, isSequential} =
+          const {destination, start, tags, category, isBasePath, isCompleted, isSequential} =
             formData as Partial<AddTorrentsByFileFormData>;
 
           const filesData: Array<string> = [];
@@ -98,6 +107,7 @@ const AddTorrentsByFile: FC = () => {
             files: filesData,
             destination,
             tags: tagsArray,
+            category: category ?? '',
             isBasePath,
             isCompleted,
             isSequential,
@@ -117,6 +127,6 @@ const AddTorrentsByFile: FC = () => {
       />
     </Form>
   );
-};
+});
 
 export default AddTorrentsByFile;

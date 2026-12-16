@@ -2,9 +2,11 @@ import type {
   AddTorrentByFileOptions,
   AddTorrentByURLOptions,
   ReannounceTorrentsOptions,
+  SetTorrentsCategoryOptions,
   SetTorrentsTagsOptions,
 } from '@shared/schema/api/torrents';
 import type {UserInDatabase} from '@shared/schema/Auth';
+import type {ClientCapabilities} from '@shared/schema/ClientCapabilities';
 import type {SetClientSettingsOptions} from '@shared/types/api/client';
 import type {
   CheckTorrentsOptions,
@@ -15,6 +17,7 @@ import type {
   SetTorrentsPriorityOptions,
   SetTorrentsSequentialOptions,
   SetTorrentsTrackersOptions,
+  SetTorrentTrackersEnabledOptions,
   StartTorrentsOptions,
   StopTorrentsOptions,
 } from '@shared/types/api/torrents';
@@ -146,12 +149,29 @@ export interface ClientGatewayService extends TypedEmitter<ClientGatewayServiceE
   setTorrentsTags(options: SetTorrentsTagsOptions): Promise<void>;
 
   /**
+   * Sets category of torrents
+   *
+   * @param options - An object of options...
+   * @return - Rejects with error.
+   */
+  setTorrentsCategory(options: SetTorrentsCategoryOptions): Promise<void>;
+
+  /**
    * Sets trackers of torrents
    *
    * @param options - An object of options...
    * @return - Rejects with error.
    */
   setTorrentsTrackers(options: SetTorrentsTrackersOptions): Promise<void>;
+
+  /**
+   * Enables or disables trackers of a torrent
+   *
+   * @param hash - Hash of the torrent.
+   * @param options - An object of options...
+   * @return - Rejects with error.
+   */
+  setTorrentTrackersEnabled(hash: string, options: SetTorrentTrackersEnabledOptions): Promise<void>;
 
   /**
    * Sets priority of contents of a torrent
@@ -207,6 +227,20 @@ export interface ClientGatewayService extends TypedEmitter<ClientGatewayServiceE
   getClientSettings(): Promise<ClientSettings>;
 
   /**
+   * Gets the capabilities of the connected client instance
+   *
+   * @return - Resolves with ClientCapabilities or rejects with error.
+   */
+  getCapabilities(): Promise<ClientCapabilities>;
+
+  /**
+   * Gets the complete list of categories known to the client
+   *
+   * @return - Resolves with category names or rejects with error.
+   */
+  getCategories(): Promise<Array<string>>;
+
+  /**
    * Sets settings of the torrent client
    *
    * @param settings - Settings to be set.
@@ -231,6 +265,7 @@ export interface ClientGatewayService extends TypedEmitter<ClientGatewayServiceE
 abstract class BaseClientGatewayService extends BaseService<ClientGatewayServiceEvents> {
   errorCount = 0;
   retryTimer?: NodeJS.Timeout | null = null;
+  private capabilitiesPromise: Promise<ClientCapabilities> | null = null;
 
   destroyTimer() {
     if (this.retryTimer != null) {
@@ -242,6 +277,7 @@ abstract class BaseClientGatewayService extends BaseService<ClientGatewayService
   destroy(drop: boolean) {
     this.destroyTimer();
     this.retryTimer = undefined;
+    this.capabilitiesPromise = null;
 
     return super.destroy(drop);
   }
@@ -261,6 +297,7 @@ abstract class BaseClientGatewayService extends BaseService<ClientGatewayService
 
     if (this.errorCount !== 0) {
       this.errorCount = 0;
+      this.capabilitiesPromise = null;
       this.emit('CLIENT_CONNECTION_STATE_CHANGE', true);
     }
 
@@ -277,6 +314,17 @@ abstract class BaseClientGatewayService extends BaseService<ClientGatewayService
 
     throw error;
   };
+
+  async getCapabilities(): Promise<ClientCapabilities> {
+    this.capabilitiesPromise ??= this.resolveCapabilities().catch((error: unknown) => {
+      this.capabilitiesPromise = null;
+      throw error;
+    });
+
+    return this.capabilitiesPromise;
+  }
+
+  protected abstract resolveCapabilities(): Promise<ClientCapabilities>;
 
   abstract testGateway(): Promise<void>;
 }

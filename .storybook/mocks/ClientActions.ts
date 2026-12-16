@@ -11,6 +11,16 @@ import type {ClientSettings} from '@shared/types/ClientSettings';
 import mockStateStore from './MockStateStore';
 
 const ClientActions = {
+  fetchCapabilities: async () => {
+    console.log('[MockClientActions] Fetching client capabilities');
+    const state = mockStateStore.getState();
+
+    SettingStore.handleClientCapabilitiesFetchSuccess(state.clientCapabilities);
+    SettingStore.handleClientCategoriesUpdate(state.clientCategories);
+
+    return Promise.resolve();
+  },
+
   fetchSettings: async () => {
     console.log('[MockClientActions] Fetching client settings');
     const state = mockStateStore.getState();

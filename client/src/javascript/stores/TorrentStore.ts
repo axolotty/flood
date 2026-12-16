@@ -25,7 +25,7 @@ class TorrentStore {
   }
 
   get filteredTorrents(): Array<TorrentProperties> {
-    const {locationFilter, searchFilter, statusFilter, tagFilter, trackerFilter} = TorrentFilterStore;
+    const {locationFilter, searchFilter, statusFilter, categoryFilter, tagFilter, trackerFilter} = TorrentFilterStore;
 
     let filteredTorrents = Object.assign([], this.sortedTorrents) as Array<TorrentProperties>;
 
@@ -54,6 +54,14 @@ class TorrentStore {
       filteredTorrents = filterTorrents(filteredTorrents, {
         type: 'status',
         filter: statusFilter,
+        matchAll: TorrentFilterStore.statusFilterMatchAll,
+      });
+    }
+
+    if (categoryFilter != null) {
+      filteredTorrents = filterTorrents(filteredTorrents, {
+        type: 'category',
+        filter: categoryFilter,
       });
     }
 

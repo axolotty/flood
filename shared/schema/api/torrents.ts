@@ -1,7 +1,22 @@
 import type {infer as zodInfer} from 'zod';
-import {array, boolean, literal, number, record, strictObject, string} from 'zod';
+import {array, boolean, literal, number, record, strictObject, string, z} from 'zod';
 
+import {TorrentTrackerStatus, TorrentTrackerType} from '../../types/TorrentTracker';
 import {tagSchema, tagsSchema} from './tags';
+
+// GET /api/torrents/{hash}/trackers
+export const torrentTrackerSchema = strictObject({
+  url: string(),
+  type: z.enum(TorrentTrackerType),
+  tier: number().optional(),
+  status: z.enum(TorrentTrackerStatus).optional(),
+  seeds: number().optional(),
+  leechers: number().optional(),
+  downloads: number().optional(),
+  nextAnnounce: number().optional(),
+  message: string().optional(),
+  isEnabled: boolean().optional(),
+});
 
 // POST /api/torrents/add-urls
 export const addTorrentByURLSchema = strictObject({
@@ -13,6 +28,8 @@ export const addTorrentByURLSchema = strictObject({
   destination: string().optional(),
   // Tags
   tags: tagsSchema.optional(),
+  // qBittorrent category
+  category: string().optional(),
   // Whether destination is the base path [default: false]
   isBasePath: boolean().optional(),
   // Whether destination contains completed contents [default: false]
@@ -35,6 +52,8 @@ export const addTorrentByFileSchema = strictObject({
   destination: string().optional(),
   // Tags
   tags: tagsSchema.optional(),
+  // qBittorrent category
+  category: string().optional(),
   // Whether destination is the base path [default: false]
   isBasePath: boolean().optional(),
   // Whether destination contains completed contents [default: false]
@@ -58,6 +77,16 @@ export const setTorrentsTagsSchema = strictObject({
 }).strip();
 
 export type SetTorrentsTagsOptions = zodInfer<typeof setTorrentsTagsSchema>;
+
+// PATCH /api/torrents/category
+export const setTorrentsCategorySchema = strictObject({
+  // An array of string representing hashes of torrents to operate on
+  hashes: array(string()).nonempty(),
+  // qBittorrent category; empty string clears the category
+  category: string(),
+}).strip();
+
+export type SetTorrentsCategoryOptions = zodInfer<typeof setTorrentsCategorySchema>;
 
 // POST /api/torrents/reannounce
 export const reannounceTorrentsSchema = strictObject({
@@ -128,6 +157,12 @@ export const setTorrentsSequentialSchema = strictObject({
 export const setTorrentsTrackersSchema = strictObject({
   hashes: torrentHashesSchema,
   trackers: array(string()),
+}).strip();
+
+// PATCH /api/torrents/{hash}/trackers
+export const setTorrentTrackersEnabledSchema = strictObject({
+  indices: array(number().int().nonnegative()).nonempty(),
+  isEnabled: boolean(),
 }).strip();
 
 // PATCH /api/torrents/{hash}/contents

@@ -5,9 +5,11 @@ import type {
   AddTorrentByFileOptions,
   AddTorrentByURLOptions,
   ReannounceTorrentsOptions,
+  SetTorrentsCategoryOptions,
   SetTorrentsTagsOptions,
 } from '@shared/schema/api/torrents';
 import type {UserInDatabase} from '@shared/schema/Auth';
+import type {ClientCapabilities} from '@shared/schema/ClientCapabilities';
 import type {DelugeConnectionSettings} from '@shared/schema/ClientConnectionSettings';
 import type {SetClientSettingsOptions} from '@shared/types/api/client';
 import type {
@@ -28,14 +30,14 @@ import type {TorrentContent} from '@shared/types/TorrentContent';
 import {TorrentContentPriority} from '@shared/types/TorrentContent';
 import type {TorrentPeer} from '@shared/types/TorrentPeer';
 import type {TorrentTracker} from '@shared/types/TorrentTracker';
-import {TorrentTrackerType} from '@shared/types/TorrentTracker';
 import type {TransferSummary} from '@shared/types/TransferData';
 
 import {fetchUrls} from '../../util/fetchUtil';
 import BaseClientGatewayService, {type ClientGatewayService} from '../clientGatewayService';
+import {delugeCapabilities} from './capabilities';
 import ClientRequestManager from './clientRequestManager';
 import {DelugeCoreTorrentFilePriority} from './types/DelugeCoreMethods';
-import {getTorrentStatusFromStatuses} from './util/torrentPropertiesUtil';
+import {getTorrentStatusFromStatuses, processTorrentTracker} from './util/torrentPropertiesUtil';
 
 class DelugeClientGatewayService extends BaseClientGatewayService implements ClientGatewayService {
   private clientRequestManager: ClientRequestManager;
@@ -86,6 +88,7 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
     cookies,
     destination,
     tags,
+    category,
     isBasePath,
     isCompleted,
     isInitialSeeding,
@@ -123,6 +126,7 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
           files: files.map((file) => file.toString('base64')),
           destination,
           tags,
+          category,
           isBasePath,
           isCompleted,
           isInitialSeeding,
@@ -193,12 +197,7 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
     return this.clientRequestManager
       .coreGetTorrentStatus(hash, ['trackers'])
       .then(this.processClientRequestSuccess, this.processClientRequestError)
-      .then(({trackers}) =>
-        trackers.map(({url}) => ({
-          url,
-          type: url.startsWith('http') ? TorrentTrackerType.HTTP : TorrentTrackerType.UDP,
-        })),
-      );
+      .then(({trackers}) => trackers.map(processTorrentTracker));
   }
 
   async moveTorrents({hashes, destination}: MoveTorrentsOptions): Promise<void> {
@@ -226,7 +225,7 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
   }
 
   async setTorrentsPriority(_options: SetTorrentsPriorityOptions): Promise<void> {
-    return;
+    throw new Error('Deluge does not support torrent priority.');
   }
 
   async setTorrentsSequential({hashes, isSequential}: SetTorrentsSequentialOptions): Promise<void> {
@@ -236,7 +235,15 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
   }
 
   async setTorrentsTags(_options: SetTorrentsTagsOptions): Promise<void> {
-    return;
+    throw new Error('Deluge does not support tags.');
+  }
+
+  async setTorrentsCategory(_options: SetTorrentsCategoryOptions): Promise<void> {
+    throw new Error('Deluge does not support categories.');
+  }
+
+  async getCategories(): Promise<Array<string>> {
+    return [];
   }
 
   async setTorrentsTrackers({hashes, trackers}: SetTorrentsTrackersOptions): Promise<void> {
@@ -246,6 +253,10 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
         trackers.map((url) => ({url, tier: 0})),
       )
       .then(this.processClientRequestSuccess, this.processClientRequestError);
+  }
+
+  async setTorrentTrackersEnabled(): Promise<void> {
+    throw new Error('Deluge does not support enabling or disabling trackers.');
   }
 
   async setTorrentContentsPriority(
@@ -332,6 +343,7 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
 
               const torrentProperties: TorrentProperties = {
                 bytesDone: status.total_done,
+                category: '',
                 comment: status.comment,
                 dateActive:
                   status.download_payload_rate > 0 || status.upload_payload_rate > 0 ? -1 : status.active_time,
@@ -455,6 +467,10 @@ class DelugeClientGatewayService extends BaseClientGatewayService implements Cli
         throttleMinPeersSeed: -1,
         trackersNumWant: -1,
       }));
+  }
+
+  protected async resolveCapabilities(): Promise<ClientCapabilities> {
+    return delugeCapabilities;
   }
 
   async setClientSettings(settings: SetClientSettingsOptions): Promise<void> {

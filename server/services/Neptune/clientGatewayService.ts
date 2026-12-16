@@ -5,8 +5,10 @@ import type {
   AddTorrentByFileOptions,
   AddTorrentByURLOptions,
   ReannounceTorrentsOptions,
+  SetTorrentsCategoryOptions,
   SetTorrentsTagsOptions,
 } from '@shared/schema/api/torrents';
+import type {ClientCapabilities} from '@shared/schema/ClientCapabilities';
 import type {NeptuneConnectionSettings} from '@shared/schema/ClientConnectionSettings';
 import type {SetClientSettingsOptions} from '@shared/types/api/client';
 import type {
@@ -33,8 +35,10 @@ import {TorrentContentPriority} from '../../../shared/types/TorrentContent';
 import {fetchUrls} from '../../util/fetchUtil';
 import {getDomainsFromURLs} from '../../util/torrentPropertiesUtil';
 import ClientGatewayService from '../clientGatewayService';
+import * as geoip from '../geoip';
+import {neptuneCapabilities} from './capabilities';
 import ClientRequestManager from './clientRequestManager';
-import {getTorrentStatusFromState, getTorrentTrackerTypeFromURL} from './util/torrentPropertiesUtil';
+import {getTorrentStatusFromState, processTorrentTracker} from './util/torrentPropertiesUtil';
 
 class NeptuneClientGatewayService extends ClientGatewayService {
   private clientRequestManager = new ClientRequestManager(this.user.client as NeptuneConnectionSettings);
@@ -85,6 +89,7 @@ class NeptuneClientGatewayService extends ClientGatewayService {
     cookies,
     destination,
     tags,
+    category,
     isBasePath,
     isCompleted,
     start,
@@ -99,6 +104,7 @@ class NeptuneClientGatewayService extends ClientGatewayService {
       files: files.map((file) => file.toString('base64')),
       destination,
       tags,
+      category,
       isBasePath,
       isCompleted,
       isInitialSeeding: false,
@@ -140,7 +146,7 @@ class NeptuneClientGatewayService extends ClientGatewayService {
       .then((response) => {
         return response.peers.map((peer) => ({
           address: peer.address,
-          country: '',
+          country: geoip.lookup(peer.address),
           clientVersion: peer.client,
           completedPercent: peer.progress * 100,
           downloadRate: peer.download_rate,
@@ -156,11 +162,7 @@ class NeptuneClientGatewayService extends ClientGatewayService {
       .getTorrentTrackers(hash.toLowerCase())
       .then(this.processClientRequestSuccess, this.processClientRequestError)
       .then((response) => {
-        return response.trackers.map((tracker) => ({
-          url: tracker.url,
-          type: getTorrentTrackerTypeFromURL(tracker.url),
-          msg: tracker.message || '',
-        }));
+        return response.trackers.map(processTorrentTracker);
       });
   }
 
@@ -199,11 +201,19 @@ class NeptuneClientGatewayService extends ClientGatewayService {
   }
 
   async setTorrentsPriority(_options: SetTorrentsPriorityOptions): Promise<void> {
-    // Neptune does not support torrent-level priority
+    throw new Error('Neptune does not support torrent priority.');
   }
 
   async setTorrentsSequential(_options: SetTorrentsSequentialOptions): Promise<void> {
     throw new Error('Neptune does not support sequential download');
+  }
+
+  async setTorrentsCategory(_options: SetTorrentsCategoryOptions): Promise<void> {
+    throw new Error('Neptune does not support categories.');
+  }
+
+  async getCategories(): Promise<Array<string>> {
+    return [];
   }
 
   async setTorrentsTags({hashes, tags}: SetTorrentsTagsOptions): Promise<void> {
@@ -239,6 +249,10 @@ class NeptuneClientGatewayService extends ClientGatewayService {
         await Promise.all(trackers.map((url) => this.clientRequestManager.addTorrentTracker(lowerHash, url)));
       }),
     );
+  }
+
+  async setTorrentTrackersEnabled(): Promise<void> {
+    throw new Error('Neptune does not support enabling or disabling trackers.');
   }
 
   async setTorrentContentsPriority(
@@ -290,6 +304,7 @@ class NeptuneClientGatewayService extends ClientGatewayService {
 
           const torrentProperties: TorrentProperties = {
             bytesDone: torrent.completed,
+            category: '',
             comment: torrent.comment,
             dateActive: 0,
             dateAdded: torrent.add_at / 1000,
@@ -394,6 +409,10 @@ class NeptuneClientGatewayService extends ClientGatewayService {
       throttleMinPeersSeed: 0,
       trackersNumWant: 0,
     };
+  }
+
+  protected async resolveCapabilities(): Promise<ClientCapabilities> {
+    return neptuneCapabilities;
   }
 
   async setClientSettings(settings: SetClientSettingsOptions): Promise<void> {

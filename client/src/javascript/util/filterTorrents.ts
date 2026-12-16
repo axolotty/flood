@@ -9,6 +9,7 @@ interface LocationFilter {
 interface StatusFilter {
   type: 'status';
   filter: TorrentStatus[];
+  matchAll?: boolean;
 }
 
 interface TrackerFilter {
@@ -21,17 +22,41 @@ interface TagFilter {
   filter: string[];
 }
 
+interface CategoryFilter {
+  type: 'category';
+  // empty string matches uncategorized torrents
+  filter: string;
+}
+
 function filterTorrents(
   torrentList: TorrentProperties[],
-  opts: LocationFilter | StatusFilter | TrackerFilter | TagFilter,
+  opts: LocationFilter | StatusFilter | TrackerFilter | TagFilter | CategoryFilter,
 ): TorrentProperties[] {
+  if (opts.type === 'category') {
+    const {filter} = opts;
+    return torrentList.filter((torrent) =>
+      filter === ''
+        ? torrent.category === ''
+        : torrent.category === filter || torrent.category.startsWith(`${filter}/`),
+    );
+  }
+
   if (opts.filter.length) {
     if (opts.type === 'location') {
-      return torrentList.filter((torrent) => opts.filter.some((directory) => torrent.directory.startsWith(directory)));
+      return torrentList.filter((torrent) => {
+        const separator = torrent.directory.includes('/') ? '/' : '\\';
+        return opts.filter.some(
+          (directory) => torrent.directory === directory || torrent.directory.startsWith(`${directory}${separator}`),
+        );
+      });
     }
 
     if (opts.type === 'status') {
-      return torrentList.filter((torrent) => torrent.status.some((status) => opts.filter.includes(status)));
+      return torrentList.filter((torrent) =>
+        opts.matchAll
+          ? opts.filter.every((status) => torrent.status.includes(status))
+          : torrent.status.some((status) => opts.filter.includes(status)),
+      );
     }
 
     if (opts.type === 'tracker') {
